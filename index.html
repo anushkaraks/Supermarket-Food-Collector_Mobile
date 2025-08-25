@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supermarket Food Collector 🛒</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(to bottom, #fffacd, #ffe4b5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    touch-action: none;
+  }
+  h1 {
+    color: #ff4500;
+    font-size: 6vw;
+    margin: 15px 0;
+  }
+  canvas {
+    background: linear-gradient(to bottom, #fff8dc, #ffe4e1);
+    display: block;
+    margin-top: 20px;
+    border: 3px solid #ff6347;
+    border-radius: 10px;
+    max-width: 90vw;
+    height: auto;
+  }
+  #instructionsBox {
+    width: 90%;
+    max-width: 400px;
+    background: linear-gradient(45deg, #fefcea, #f1da36, #ff9a9e);
+    border: 2px solid #ff6347;
+    border-radius: 10px;
+    padding: 15px;
+    margin-top: 20px;
+    color: #333;
+    text-align: left;
+    font-size: 3.5vw;
+  }
+  @media (min-width: 600px) {
+    #instructionsBox {
+      font-size: 14px;
+    }
+  }
+  button {
+    margin-top: 15px;
+    padding: 12px 24px;
+    font-size: 5vw;
+    max-width: 200px;
+    background-color: #ff6347;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+  @media (min-width: 600px) {
+    button { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Supermarket Food Collector 🛒</h1>
+
+<div id="instructionsBox">
+  <h2 style="text-align:center">Instructions:</h2>
+  <ul>
+    <li>Move the cart using LEFT & RIGHT keys or by TOUCH.</li>
+    <li>Catch food items to earn points.</li>
+    <li>Don't catch more than 3 trash items!</li>
+    <li>Reach 25 points to win!</li>
+  </ul>
+  <h2 style="text-align:center">Good Luck!!!</h2>
+  <button id="startButton">Start Game</button>
+  <button id="restartButton" style="display:none;">Restart Game</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- Audio -->
+<audio id="bgMusic" src="background.mp3" loop></audio>
+<audio id="foodSound" src="collect-food.mp3"></audio>
+<audio id="trashSound" src="collect-trash.mp3"></audio>
+<audio id="winSound" src="win.mp3"></audio>
+<audio id="loseSound" src="lose.mp3"></audio>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+canvas.width = window.innerWidth * 0.9;
+canvas.height = window.innerHeight * 0.5;
+
+// Sounds
+const bgMusic = document.getElementById('bgMusic');
+const foodSound = document.getElementById('foodSound');
+const trashSound = document.getElementById('trashSound');
+const winSound = document.getElementById('winSound');
+const loseSound = document.getElementById('loseSound');
+
+// Basket with dynamic size
+const basket = {
+  x: canvas.width / 2 - canvas.width * 0.1,
+  y: canvas.height - canvas.height * 0.15,
+  width: canvas.width * 0.2,
+  height: canvas.height * 0.1,
+  speed: canvas.width * 0.02
+};
+
+let items = [];
+let score = 0;
+let trashCount = 0;
+let gameOver = false;
+let gameStarted = false;
+
+const basketImg = new Image();
+basketImg.src = 'basket.png';
+const foodImages = ['pizza.png','burger.png','boba.png','sushi.png','coke.png'].map(src => {
+  const img = new Image(); img.src = src; return img;
+});
+const trashImg = new Image();
+trashImg.src = 'trash.png';
+
+// Controls
+let leftPressed = false;
+let rightPressed = false;
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft') leftPressed = true;
+  if (e.key === 'ArrowRight') rightPressed = true;
+});
+document.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft') leftPressed = false;
+  if (e.key === 'ArrowRight') rightPressed = false;
+});
+
+// Touch controls
+let touchX = null;
+canvas.addEventListener('touchstart', e => {
+  touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+});
+canvas.addEventListener('touchmove', e => {
+  touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+});
+canvas.addEventListener('touchend', () => touchX = null);
+
+function generateItem() {
+  const x = Math.random() * (canvas.width - 30);
+  const isFood = Math.random() > 0.3;
+  items.push({
+    x,
+    y: 0,
+    width: canvas.width * 0.06,
+    height: canvas.width * 0.06,
+    type: isFood ? 'food' : 'trash',
+    img: isFood ? foodImages[Math.floor(Math.random() * foodImages.length)] : trashImg
+  });
+}
+
+function update() {
+  if (!gameStarted || gameOver) return;
+  if (leftPressed && basket.x > 0) basket.x -= basket.speed;
+  if (rightPressed && basket.x + basket.width < canvas.width) basket.x += basket.speed;
+  if (touchX !== null) basket.x = touchX - basket.width / 2;
+
+  items.forEach((item, index) => {
+    item.y += 4;
+    if (item.y + item.height > basket.y &&
+        item.x + item.width > basket.x &&
+        item.x < basket.x + basket.width) {
+      if (item.type === 'food') {
+        score++; foodSound.play();
+        if (score >= 25) endGame(true);
+      } else {
+        trashCount++; trashSound.play();
+        if (trashCount > 3) endGame(false);
+      }
+      items.splice(index, 1);
+    } else if (item.y > canvas.height) {
+      items.splice(index, 1);
+    }
+  });
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(basketImg, basket.x, basket.y, basket.width, basket.height);
+  items.forEach(item => ctx.drawImage(item.img, item.x, item.y, item.width, item.height));
+  ctx.fillStyle = '#ff4500';
+  ctx.font = `${canvas.width * 0.04}px Arial`;
+  ctx.fillText(`Score: ${score}`, 10, 30);
+  ctx.fillText(`Trash: ${trashCount}`, 10, 60);
+}
+
+function gameLoop() {
+  if (gameStarted && !gameOver) {
+    update();
+    draw();
+    requestAnimationFrame(gameLoop);
+  }
+}
+
+function endGame(win) {
+  gameOver = true;
+  bgMusic.pause();
+  (win ? winSound : loseSound).play();
+  setTimeout(() => alert(win ? "Congratulations, You Win! 🎉" : "Game Over! 💀"), 10);
+  document.getElementById('restartButton').style.display = 'inline-block';
+}
+
+setInterval(() => { if (gameStarted && !gameOver) generateItem(); }, 800);
+
+document.getElementById('startButton').addEventListener('click', () => {
+  gameStarted = true;
+  bgMusic.play();
+  document.getElementById('startButton').style.display = 'none';
+  gameLoop();
+});
+
+document.getElementById('restartButton').addEventListener('click', () => {
+  score = 0; trashCount = 0; items = [];
+  gameOver = false; gameStarted = true;
+  bgMusic.play();
+  document.getElementById('restartButton').style.display = 'none';
+  gameLoop();
+});
+</script>
+</body>
+</html>
